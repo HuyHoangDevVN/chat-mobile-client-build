@@ -4,30 +4,30 @@ on:
   workflow_dispatch:
     inputs:
       confirm_release:
-        description: 'Type BUILD_IOS_1_6_10_46 to build the signed iOS 1.6.10 (46) IPA.'
+        description: 'Type BUILD_IOS_1_6_10_47 to build the signed iOS 1.6.10 (47) IPA.'
         required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: ios-1.6.10-build46
+  group: ios-1.6.10-build47
   cancel-in-progress: false
 
 jobs:
   archive:
-    if: ${{ inputs.confirm_release == 'BUILD_IOS_1_6_10_46' }}
+    if: ${{ inputs.confirm_release == 'BUILD_IOS_1_6_10_47' }}
     runs-on: macos-26
     timeout-minutes: 90
     environment: private-source-read
     env:
       MOBILE_REF: release/ios/1.6.10
       SHARED_TYPES_REF: main
-      EXPECTED_MOBILE_SHA: 97f8a4ef636696b32c85e43f0d8d7595f394f49c
+      EXPECTED_MOBILE_SHA: aba1277dea96e0d886cbe924e1fc0e8fb110690b
       EXPECTED_SHARED_TYPES_SHA: e7166153e2170fc2dd8637d9c0f22e18b24ee9fb
       IOS_APP_ID: "6784205119"
       IOS_MARKETING_VERSION: "1.6.10"
-      IOS_BUILD_NUMBER: "46"
+      IOS_BUILD_NUMBER: "47"
       DEVELOPMENT_TEAM: 5522X6YM63
 
     steps:
@@ -324,7 +324,7 @@ jobs:
       - name: Upload signed IPA artifact
         uses: actions/upload-artifact@v6
         with:
-          name: hacom-holdings-ios-1.6.10-build46
+          name: hacom-holdings-ios-1.6.10-build47
           path: |
             ${{ runner.temp }}/export/*.ipa
             ${{ runner.temp }}/ios-release-validation.txt
