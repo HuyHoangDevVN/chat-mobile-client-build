@@ -147,6 +147,9 @@ jobs:
           {
             echo "CCACHE_DIR=$HOME/Library/Caches/ccache"
             echo "CCACHE_MAXSIZE=4G"
+            echo "CCACHE_DEPEND=true"
+            echo "CCACHE_NOHASHDIR=true"
+            echo "CCACHE_BASEDIR=$RUNNER_TEMP/private-source"
             echo "CCACHE_SLOPPINESS=clang_index_store,file_stat_matches,include_file_ctime,include_file_mtime,ivfsoverlay,pch_defines,modules,system_headers,time_macros"
             echo "BUNDLE_PATH=$HOME/.bundle-cache"
           } >> "$GITHUB_ENV"
@@ -304,7 +307,7 @@ jobs:
             DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" \
             APP_STORE_PROFILE_NAME="$APP_STORE_PROFILE_NAME" \
             SHARE_EXTENSION_PROFILE_NAME="$SHARE_STORE_PROFILE_NAME"
-          ccache -s || true
+          ccache -sv || true
           APP_PATH="$RUNNER_TEMP/ChatMobileClient.xcarchive/Products/Applications/ChatMobileClient.app"
           test -d "$APP_PATH/PlugIns/ShareExtension.appex"
           codesign --verify --deep --strict "$APP_PATH"
@@ -369,6 +372,16 @@ jobs:
             echo 'SIGNATURE_VALIDATION=PASS'
           } > "$RUNNER_TEMP/ios-release-validation.txt"
 
+      - name: Upload signed IPA artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: hacom-holdings-ios-1.6.10-build48
+          path: |
+            ${{ runner.temp }}/export/*.ipa
+            ${{ runner.temp }}/ios-release-validation.txt
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload validated IPA directly to TestFlight (optional)
         if: ${{ inputs.upload_testflight == true }}
         shell: bash
@@ -379,7 +392,7 @@ jobs:
           key_dir="$HOME/.appstoreconnect/private_keys"
           mkdir -p "$key_dir"
           chmod 700 "$HOME/.appstoreconnect" "$key_dir"
-          cp "$ASC_KEY_PATH" "$key_dir/AuthKey_${ASC_KEY_ID}.p8"
+          cp "$ASC_KEY_DIR/AuthKey_${ASC_KEY_ID}.p8" "$key_dir/AuthKey_${ASC_KEY_ID}.p8"
           chmod 600 "$key_dir/AuthKey_${ASC_KEY_ID}.p8"
           trap 'rm -f -- "$key_dir/AuthKey_${ASC_KEY_ID}.p8"' EXIT
           xcrun altool --upload-app \
@@ -387,16 +400,6 @@ jobs:
             --file "$IPA_PATH" \
             --apiKey "$ASC_KEY_ID" \
             --apiIssuer "$ASC_ISSUER_ID"
-
-      - name: Upload signed IPA artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: hacom-holdings-ios-1.6.10-build48
-          path: |
-            ${{ runner.temp }}/export/*.ipa
-            ${{ runner.temp }}/ios-release-validation.txt
-          if-no-files-found: error
-          retention-days: 7
 
       - name: Remove private source and signing material
         if: always()
