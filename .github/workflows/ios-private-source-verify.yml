@@ -6,6 +6,11 @@ on:
       confirm_release:
         description: 'Type BUILD_IOS_1_6_10_47 to build the signed iOS 1.6.10 (47) IPA.'
         required: true
+      upload_testflight:
+        description: 'Also upload the validated IPA directly to TestFlight in this same run.'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -108,13 +113,52 @@ jobs:
           test -n "$xcode_app"
           echo "DEVELOPER_DIR=$xcode_app/Contents/Developer" >> "$GITHUB_ENV"
 
+      - name: Restore open-source build caches (npm, Bundler, CocoaPods, ccache)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.npm
+            ~/.bundle-cache
+            ~/Library/Caches/CocoaPods
+            ~/.cocoapods/repos
+            ~/Library/Caches/ccache
+          key: ios-macos26-deps-${{ env.IOS_MARKETING_VERSION }}-${{ github.run_id }}
+          restore-keys: |
+            ios-macos26-deps-${{ env.IOS_MARKETING_VERSION }}-
+            ios-macos26-deps-
+
+      - name: Install and configure ccache
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if ! command -v ccache >/dev/null 2>&1; then
+            brew install ccache
+          fi
+          mkdir -p "$HOME/Library/Caches/ccache" "$RUNNER_TEMP/ccache-bin"
+          cat > "$RUNNER_TEMP/ccache-bin/clang" <<'EOF'
+          #!/usr/bin/env bash
+          exec ccache /usr/bin/clang "$@"
+          EOF
+          cat > "$RUNNER_TEMP/ccache-bin/clang++" <<'EOF'
+          #!/usr/bin/env bash
+          exec ccache /usr/bin/clang++ "$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/ccache-bin/clang" "$RUNNER_TEMP/ccache-bin/clang++"
+          {
+            echo "CCACHE_DIR=$HOME/Library/Caches/ccache"
+            echo "CCACHE_MAXSIZE=4G"
+            echo "CCACHE_SLOPPINESS=clang_index_store,file_stat_matches,include_file_ctime,include_file_mtime,ivfsoverlay,pch_defines,modules,system_headers,time_macros"
+            echo "BUNDLE_PATH=$HOME/.bundle-cache"
+          } >> "$GITHUB_ENV"
+          ccache -z || true
+
       - name: Install and test private source
         shell: bash
         run: |
           set -Eeuo pipefail
           mobile="$PRIVATE_ROOT/chat-mobile-client"
           shared="$PRIVATE_ROOT/chat-shared-types"
-          npm --prefix "$shared" ci --no-audit --no-fund
+          npm --prefix "$shared" ci --no-audit --no-fund --prefer-offline
           npm --prefix "$shared" run build
           cp "$mobile/.env.release" "$mobile/.env"
           grep -Fxq 'WORKSPACE_NATIVE_ATTENDANCE=true' "$mobile/.env"
@@ -126,9 +170,9 @@ jobs:
           grep -Fxq 'QR_LOGIN_MOBILE_ENABLED=true' "$mobile/.env"
           test "$(grep -c '^APP_ENV=' "$mobile/.env")" -eq 1
           test "$(grep -c '^QR_LOGIN_MOBILE_ENABLED=' "$mobile/.env")" -eq 1
-          npm --prefix "$mobile" ci --no-audit --no-fund
+          npm --prefix "$mobile" ci --no-audit --no-fund --prefer-offline
           npm --prefix "$mobile" run typecheck
-          npm --prefix "$mobile" test -- --runInBand
+          npm --prefix "$mobile" test -- --maxWorkers=50%
           cd "$mobile"
           BUNDLE_GEMFILE="$mobile/Gemfile" bundle install --jobs 4 --retry 3
           BUNDLE_GEMFILE="$mobile/Gemfile" bundle exec pod install --project-directory=ios
@@ -252,11 +296,15 @@ jobs:
             -configuration Release \
             -archivePath "$RUNNER_TEMP/ChatMobileClient.xcarchive" \
             -destination 'generic/platform=iOS' \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            CC="$RUNNER_TEMP/ccache-bin/clang" \
+            CXX="$RUNNER_TEMP/ccache-bin/clang++" \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY='Apple Distribution' \
             DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" \
             APP_STORE_PROFILE_NAME="$APP_STORE_PROFILE_NAME" \
             SHARE_EXTENSION_PROFILE_NAME="$SHARE_STORE_PROFILE_NAME"
+          ccache -s || true
           APP_PATH="$RUNNER_TEMP/ChatMobileClient.xcarchive/Products/Applications/ChatMobileClient.app"
           test -d "$APP_PATH/PlugIns/ShareExtension.appex"
           codesign --verify --deep --strict "$APP_PATH"
@@ -320,6 +368,25 @@ jobs:
             echo "IPA_SHA256=$IPA_SHA256"
             echo 'SIGNATURE_VALIDATION=PASS'
           } > "$RUNNER_TEMP/ios-release-validation.txt"
+
+      - name: Upload validated IPA directly to TestFlight (optional)
+        if: ${{ inputs.upload_testflight == true }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          IPA_PATH="$(find "$RUNNER_TEMP/export" -type f -name '*.ipa' -print | head -n 1)"
+          test -s "$IPA_PATH"
+          key_dir="$HOME/.appstoreconnect/private_keys"
+          mkdir -p "$key_dir"
+          chmod 700 "$HOME/.appstoreconnect" "$key_dir"
+          cp "$ASC_KEY_PATH" "$key_dir/AuthKey_${ASC_KEY_ID}.p8"
+          chmod 600 "$key_dir/AuthKey_${ASC_KEY_ID}.p8"
+          trap 'rm -f -- "$key_dir/AuthKey_${ASC_KEY_ID}.p8"' EXIT
+          xcrun altool --upload-app \
+            --type ios \
+            --file "$IPA_PATH" \
+            --apiKey "$ASC_KEY_ID" \
+            --apiIssuer "$ASC_ISSUER_ID"
 
       - name: Upload signed IPA artifact
         uses: actions/upload-artifact@v6
