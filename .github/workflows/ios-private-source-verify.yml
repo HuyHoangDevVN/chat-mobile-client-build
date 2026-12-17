@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_release:
-        description: 'Type BUILD_IOS_1_6_10_53 to build the signed iOS 1.6.10 (53) IPA.'
+        description: 'Type BUILD_IOS_1_6_10_54 to build the signed iOS 1.6.10 (54) IPA.'
         required: true
       upload_testflight:
         description: 'Also upload the validated IPA directly to TestFlight in this same run.'
@@ -16,23 +16,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-1.6.10-build53
+  group: ios-1.6.10-build54
   cancel-in-progress: false
 
 jobs:
   archive:
-    if: ${{ inputs.confirm_release == 'BUILD_IOS_1_6_10_53' }}
+    if: ${{ inputs.confirm_release == 'BUILD_IOS_1_6_10_54' }}
     runs-on: macos-26
     timeout-minutes: 90
     environment: private-source-read
     env:
       MOBILE_REF: release/ios/1.6.10
       SHARED_TYPES_REF: main
-      EXPECTED_MOBILE_SHA: cb6bc747ce4716074c58a3b2446c24963779b986
+      EXPECTED_MOBILE_SHA: 6b022c80823ea7488321adf44cbc42985464825c
       EXPECTED_SHARED_TYPES_SHA: 4712cccb5de196a59f310c578c6acbea917c0916
       IOS_APP_ID: "6784205119"
       IOS_MARKETING_VERSION: "1.6.10"
-      IOS_BUILD_NUMBER: "53"
+      IOS_BUILD_NUMBER: "54"
       DEVELOPMENT_TEAM: 5522X6YM63
 
     steps:
@@ -171,8 +171,10 @@ jobs:
           grep -Fxq 'AUTH_BASE_URL=https://chat.hacomholdings.com.vn/api/v1/auth' "$mobile/.env"
           grep -Fxq 'WS_BASE_URL=wss://chat.hacomholdings.com.vn/ws' "$mobile/.env"
           grep -Fxq 'QR_LOGIN_MOBILE_ENABLED=true' "$mobile/.env"
+          grep -Fxq 'CALL_FEATURE_ENABLED=true' "$mobile/.env"
           test "$(grep -c '^APP_ENV=' "$mobile/.env")" -eq 1
           test "$(grep -c '^QR_LOGIN_MOBILE_ENABLED=' "$mobile/.env")" -eq 1
+          test "$(grep -c '^CALL_FEATURE_ENABLED=' "$mobile/.env")" -eq 1
           npm --prefix "$mobile" ci --no-audit --no-fund --prefer-offline
           npm --prefix "$mobile" run typecheck
           npm --prefix "$mobile" test -- --maxWorkers=50%
@@ -375,7 +377,7 @@ jobs:
       - name: Upload signed IPA artifact
         uses: actions/upload-artifact@v6
         with:
-          name: hacom-holdings-ios-1.6.10-build53
+          name: hacom-holdings-ios-1.6.10-build54
           path: |
             ${{ runner.temp }}/export/*.ipa
             ${{ runner.temp }}/ios-release-validation.txt
