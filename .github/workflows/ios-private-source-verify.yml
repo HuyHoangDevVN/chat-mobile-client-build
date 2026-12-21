@@ -1,10 +1,10 @@
-name: iOS 1.6.12 Signed IPA Build
+name: iOS 1.6.13 Signed IPA Build
 
 on:
   workflow_dispatch:
     inputs:
       confirm_release:
-        description: 'Type BUILD_IOS_1_6_12_70 to build the signed iOS 1.6.12 (70) IPA.'
+        description: 'Type BUILD_IOS_1_6_13_71 to build the signed iOS 1.6.13 (71) IPA.'
         required: true
       upload_testflight:
         description: 'Also upload the validated IPA directly to TestFlight in this same run.'
@@ -16,23 +16,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-1.6.12-build70
+  group: ios-1.6.13-build71
   cancel-in-progress: false
 
 jobs:
   archive:
-    if: ${{ inputs.confirm_release == 'BUILD_IOS_1_6_12_70' }}
+    if: ${{ inputs.confirm_release == 'BUILD_IOS_1_6_13_71' }}
     runs-on: macos-26
     timeout-minutes: 90
     environment: private-source-read
     env:
-      MOBILE_REF: release/ios/1.6.12
+      MOBILE_REF: release/ios/1.6.13
       SHARED_TYPES_REF: main
-      EXPECTED_MOBILE_SHA: fff4d82e223c427fed0fe6c70203ae778ff6cde0
+      EXPECTED_MOBILE_SHA: ea47496b29a08544eb920a2842dc34ece96c21ff
       EXPECTED_SHARED_TYPES_SHA: 4638e6216e4e4a93fba45272f24b4f45cc633ab1
       IOS_APP_ID: "6784205119"
-      IOS_MARKETING_VERSION: "1.6.12"
-      IOS_BUILD_NUMBER: "70"
+      IOS_MARKETING_VERSION: "1.6.13"
+      IOS_BUILD_NUMBER: "71"
       DEVELOPMENT_TEAM: 5522X6YM63
 
     steps:
@@ -359,6 +359,8 @@ jobs:
           SHAREEXT_PLIST="$MAIN_APP/PlugIns/ShareExtension.appex/Info.plist"
           test -f "$SHAREEXT_PLIST"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$SHAREEXT_PLIST")" = 'com.hacom.chat.share'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$SHAREEXT_PLIST")" = "$IOS_MARKETING_VERSION"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$SHAREEXT_PLIST")" = "$IOS_BUILD_NUMBER"
           codesign --verify --deep --strict "$MAIN_APP"
           codesign -d --verbose=4 "$MAIN_APP" 2>&1 | grep -q '^Authority=Apple Distribution:'
           security cms -D -i "$MAIN_APP/embedded.mobileprovision" > "$RUNNER_TEMP/ipa-check/app-profile.plist"
@@ -377,7 +379,7 @@ jobs:
       - name: Upload signed IPA artifact
         uses: actions/upload-artifact@v6
         with:
-          name: hacom-holdings-ios-1.6.12-build70
+          name: hacom-holdings-ios-1.6.13-build71
           path: |
             ${{ runner.temp }}/export/*.ipa
             ${{ runner.temp }}/ios-release-validation.txt
