@@ -1,10 +1,10 @@
-name: iOS 1.6.13 Signed IPA Build
+name: iOS 1.6.14 Signed IPA Build
 
 on:
   workflow_dispatch:
     inputs:
       confirm_release:
-        description: 'Type BUILD_IOS_1_6_13_71 to build the signed iOS 1.6.13 (71) IPA.'
+        description: 'Type BUILD_IOS_1_6_14_72 to build the signed iOS 1.6.14 (72) IPA.'
         required: true
       upload_testflight:
         description: 'Also upload the validated IPA directly to TestFlight in this same run.'
@@ -16,23 +16,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-1.6.13-build71
+  group: ios-1.6.14-build72
   cancel-in-progress: false
 
 jobs:
   archive:
-    if: ${{ inputs.confirm_release == 'BUILD_IOS_1_6_13_71' }}
+    if: ${{ inputs.confirm_release == 'BUILD_IOS_1_6_14_72' }}
     runs-on: macos-26
     timeout-minutes: 90
     environment: private-source-read
     env:
-      MOBILE_REF: release/ios/1.6.13
+      MOBILE_REF: release/ios/1.6.14
       SHARED_TYPES_REF: main
-      EXPECTED_MOBILE_SHA: ea47496b29a08544eb920a2842dc34ece96c21ff
+      EXPECTED_MOBILE_SHA: 289fe1808cba14fdd26b731e10590bc21aaf1c59
       EXPECTED_SHARED_TYPES_SHA: 4638e6216e4e4a93fba45272f24b4f45cc633ab1
       IOS_APP_ID: "6784205119"
-      IOS_MARKETING_VERSION: "1.6.13"
-      IOS_BUILD_NUMBER: "71"
+      IOS_MARKETING_VERSION: "1.6.14"
+      IOS_BUILD_NUMBER: "72"
       DEVELOPMENT_TEAM: 5522X6YM63
 
     steps:
@@ -379,7 +379,7 @@ jobs:
       - name: Upload signed IPA artifact
         uses: actions/upload-artifact@v6
         with:
-          name: hacom-holdings-ios-1.6.13-build71
+          name: hacom-holdings-ios-1.6.14-build72
           path: |
             ${{ runner.temp }}/export/*.ipa
             ${{ runner.temp }}/ios-release-validation.txt
