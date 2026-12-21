@@ -1,13 +1,13 @@
-name: iOS 1.6.10 build 47 TestFlight upload
+name: iOS 1.6.19 build 77 TestFlight upload
 
 on:
   workflow_dispatch:
     inputs:
       source_run_id:
-        description: 'Validated public archive run ID for iOS 1.6.10 (47).'
+        description: 'Validated public archive run ID for iOS 1.6.19 (77).'
         required: true
       confirm_upload:
-        description: 'Type UPLOAD_TESTFLIGHT_IOS_1_6_10_47 to upload build 1.6.10 (47).'
+        description: 'Type UPLOAD_TESTFLIGHT_IOS_1_6_19_77 to upload build 1.6.19 (77).'
         required: true
 
 permissions:
@@ -15,34 +15,34 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-testflight-upload-1.6.10-build47
+  group: ios-testflight-upload-1.6.19-build77
   cancel-in-progress: false
 
 jobs:
   upload:
     if: >-
       ${{ github.ref_name == 'main' &&
-          inputs.source_run_id == '49761281919' &&
-          inputs.confirm_upload == 'UPLOAD_TESTFLIGHT_IOS_1_6_10_47' }}
+          inputs.source_run_id == '50820188790' &&
+          inputs.confirm_upload == 'UPLOAD_TESTFLIGHT_IOS_1_6_19_77' }}
     runs-on: macos-26
     timeout-minutes: 30
     environment: private-source-read
     env:
       SOURCE_RUN_ID: ${{ inputs.source_run_id }}
       SOURCE_REPO: HuyHoangDevVN/chat-mobile-client-build
-      EXPECTED_BROKER_SHA: e8621550ee8f8446dacd7011a3b1dff476b1cfcd
-      EXPECTED_MOBILE_SHA: aba1277dea96e0d886cbe924e1fc0e8fb110690b
-      EXPECTED_IPA_SHA256: 049d3e8e34d268505380bffdcebeb5a7c805475da58969a30b49aa71aa1dfa4b
-      ARTIFACT_NAME: hacom-holdings-ios-1.6.10-build47
+      EXPECTED_BROKER_SHA: c575a66e3dbeaaf67f68afb193ea8590464acdad
+      EXPECTED_MOBILE_SHA: 32555beaada374907300669b1eb8aa20bf22b681
+      EXPECTED_IPA_SHA256: e23f3b5448639fb84f3dc3737f63a5226ce3d2c4b30c3089bcfa0505b222f90a
+      ARTIFACT_NAME: hacom-holdings-ios-1.6.19-build77
       IOS_APP_ID: "6784205119"
-      IOS_MARKETING_VERSION: "1.6.10"
-      IOS_BUILD_NUMBER: "47"
+      IOS_MARKETING_VERSION: "1.6.19"
+      IOS_BUILD_NUMBER: "77"
 
     steps:
       - name: Checkout the fixed public broker helpers
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: e8621550ee8f8446dacd7011a3b1dff476b1cfcd
+          ref: c575a66e3dbeaaf67f68afb193ea8590464acdad
           persist-credentials: false
 
       - name: Verify the fixed successful archive run
