@@ -1,13 +1,13 @@
-name: iOS 1.6.20 build 79 TestFlight upload
+name: iOS 1.6.20 build 80 TestFlight upload
 
 on:
   workflow_dispatch:
     inputs:
       source_run_id:
-        description: 'Validated public archive run ID for iOS 1.6.20 (79).'
+        description: 'Validated public archive run ID for iOS 1.6.20 (80).'
         required: true
       confirm_upload:
-        description: 'Type UPLOAD_TESTFLIGHT_IOS_1_6_20_79 to upload build 1.6.20 (79).'
+        description: 'Type UPLOAD_TESTFLIGHT_IOS_1_6_20_80 to upload build 1.6.20 (80).'
         required: true
 
 permissions:
@@ -15,34 +15,34 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-testflight-upload-1.6.20-build79
+  group: ios-testflight-upload-1.6.20-build80
   cancel-in-progress: false
 
 jobs:
   upload:
     if: >-
       ${{ github.ref_name == 'main' &&
-          inputs.source_run_id == '51245793913' &&
-          inputs.confirm_upload == 'UPLOAD_TESTFLIGHT_IOS_1_6_20_79' }}
+          inputs.source_run_id == '51289770891' &&
+          inputs.confirm_upload == 'UPLOAD_TESTFLIGHT_IOS_1_6_20_80' }}
     runs-on: macos-26
     timeout-minutes: 30
     environment: private-source-read
     env:
       SOURCE_RUN_ID: ${{ inputs.source_run_id }}
       SOURCE_REPO: HuyHoangDevVN/chat-mobile-client-build
-      EXPECTED_BROKER_SHA: 302fbc839a54bed144d9acf4d8711c0760627ebd
-      EXPECTED_MOBILE_SHA: aa69c0c1f899ff31f724163ca8927bd316cf37ab
-      EXPECTED_IPA_SHA256: e486fd63eb1dc1b5c7a05b730197b01861d9caabef8cdd3ad7876b2076b4d074
-      ARTIFACT_NAME: hacom-holdings-ios-1.6.20-build79
+      EXPECTED_BROKER_SHA: 29e74fecd9bc5392043ad45cf90aee4406ed3b34
+      EXPECTED_MOBILE_SHA: fd29f37d56ecae1a2a39e522919df5d5f5f448e7
+      EXPECTED_IPA_SHA256: 0e9c4543305f87a88a2f47db0327d14c7d08f6fb15da224857dcc72d98681c96
+      ARTIFACT_NAME: hacom-holdings-ios-1.6.20-build80
       IOS_APP_ID: "6784205119"
       IOS_MARKETING_VERSION: "1.6.20"
-      IOS_BUILD_NUMBER: "79"
+      IOS_BUILD_NUMBER: "80"
 
     steps:
       - name: Checkout the fixed public broker helpers
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: 302fbc839a54bed144d9acf4d8711c0760627ebd
+          ref: 29e74fecd9bc5392043ad45cf90aee4406ed3b34
           persist-credentials: false
 
       - name: Verify the fixed successful archive run
