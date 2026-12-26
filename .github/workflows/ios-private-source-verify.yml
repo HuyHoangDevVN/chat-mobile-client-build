@@ -105,64 +105,44 @@ jobs:
           ruby-version: '4.0.1'
           bundler-cache: false
 
-      - name: Select Xcode 26
+      - name: Select Xcode 26 and fingerprint dependencies
+        id: toolchain
         shell: bash
         run: |
           set -Eeuo pipefail
           xcode_app="$(find /Applications -maxdepth 1 -type d -name 'Xcode_26*.app' -print | sort -V | tail -n 1)"
           test -n "$xcode_app"
-          echo "DEVELOPER_DIR=$xcode_app/Contents/Developer" >> "$GITHUB_ENV"
+          export DEVELOPER_DIR="$xcode_app/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          # The private checkouts are outside GITHUB_WORKSPACE. Hash their
+          # dependency inputs here, independently of app version and run ID.
+          cd "$PRIVATE_ROOT"
+          toolchain="$(xcodebuild -version | awk '/^Build version / {print $3}')"
+          test -n "$toolchain"
+          echo "toolchain=$toolchain-$(ruby -e 'print RUBY_VERSION')-$(node -p 'process.versions.node.split(".")[0]')" >> "$GITHUB_OUTPUT"
+          digest="$(shasum -a 256 chat-shared-types/package-lock.json \
+            chat-mobile-client/{package-lock.json,Gemfile,Gemfile.lock,.bundle/config,ios/Podfile,ios/Podfile.lock} \
+            | shasum -a 256 | cut -d ' ' -f 1)"
+          echo "dependencies=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Restore open-source build caches (npm, Bundler, CocoaPods, ccache)
         uses: actions/cache@v4
         with:
           path: |
-            ~/.npm
+            ~/.npm/_cacache
             ~/.bundle-cache
             ~/Library/Caches/CocoaPods
             ~/.cocoapods/repos
             ~/Library/Caches/ccache
-          key: ios-macos26-deps-${{ env.IOS_MARKETING_VERSION }}-${{ github.run_id }}
+          key: ios-deps-v2-${{ runner.arch }}-${{ steps.toolchain.outputs.toolchain }}-${{ steps.toolchain.outputs.dependencies }}
           restore-keys: |
-            ios-macos26-deps-${{ env.IOS_MARKETING_VERSION }}-
-            ios-macos26-deps-
+            ios-deps-v2-${{ runner.arch }}-${{ steps.toolchain.outputs.toolchain }}-
 
-      - name: Install and configure ccache
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          if ! command -v ccache >/dev/null 2>&1; then
-            brew install ccache
-          fi
-          mkdir -p "$HOME/Library/Caches/ccache" "$RUNNER_TEMP/ccache-bin"
-          cat > "$RUNNER_TEMP/ccache-bin/clang" <<'EOF'
-          #!/usr/bin/env bash
-          exec ccache /usr/bin/clang "$@"
-          EOF
-          cat > "$RUNNER_TEMP/ccache-bin/clang++" <<'EOF'
-          #!/usr/bin/env bash
-          exec ccache /usr/bin/clang++ "$@"
-          EOF
-          chmod +x "$RUNNER_TEMP/ccache-bin/clang" "$RUNNER_TEMP/ccache-bin/clang++"
-          {
-            echo "CCACHE_DIR=$HOME/Library/Caches/ccache"
-            echo "CCACHE_MAXSIZE=4G"
-            echo "CCACHE_DEPEND=true"
-            echo "CCACHE_NOHASHDIR=true"
-            echo "CCACHE_BASEDIR=$RUNNER_TEMP/private-source"
-            echo "CCACHE_SLOPPINESS=clang_index_store,file_stat_matches,include_file_ctime,include_file_mtime,ivfsoverlay,pch_defines,modules,system_headers,time_macros"
-            echo "BUNDLE_PATH=$HOME/.bundle-cache"
-          } >> "$GITHUB_ENV"
-          ccache -z || true
-
-      - name: Install and test private source
+      - name: Check production configuration
         shell: bash
         run: |
           set -Eeuo pipefail
           mobile="$PRIVATE_ROOT/chat-mobile-client"
-          shared="$PRIVATE_ROOT/chat-shared-types"
-          npm --prefix "$shared" ci --no-audit --no-fund --prefer-offline
-          npm --prefix "$shared" run build
           cp "$mobile/.env.release" "$mobile/.env"
           grep -Fxq 'WORKSPACE_NATIVE_ATTENDANCE=true' "$mobile/.env"
           grep -Fxq 'WORKSPACE_NATIVE_EVALUATION=true' "$mobile/.env"
@@ -175,12 +155,42 @@ jobs:
           test "$(grep -c '^APP_ENV=' "$mobile/.env")" -eq 1
           test "$(grep -c '^QR_LOGIN_MOBILE_ENABLED=' "$mobile/.env")" -eq 1
           test "$(grep -c '^CALL_FEATURE_ENABLED=' "$mobile/.env")" -eq 1
-          npm --prefix "$mobile" ci --no-audit --no-fund --prefer-offline
-          npm --prefix "$mobile" run typecheck
-          npm --prefix "$mobile" test -- --maxWorkers=50%
-          cd "$mobile"
-          BUNDLE_GEMFILE="$mobile/Gemfile" bundle install --jobs 4 --retry 3
-          BUNDLE_GEMFILE="$mobile/Gemfile" bundle exec pod install --project-directory=ios
+      - name: Prepare dependencies and run all source checks
+        shell: bash
+        run: bash .github/scripts/prepare-ios.sh
+
+      - name: Configure compiler cache for third-party sources
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p "$HOME/Library/Caches/ccache" "$RUNNER_TEMP/ccache-bin"
+          cat > "$RUNNER_TEMP/ccache-bin/clang" <<'EOF'
+          #!/usr/bin/env bash
+          compiler="/usr/bin/${0##*/}"
+          # Only third-party compilation outputs belong in the public cache.
+          for arg in "$@"; do
+            case "$arg" in
+              "$CCACHE_BASEDIR"/chat-mobile-client/node_modules/*|"$CCACHE_BASEDIR"/chat-mobile-client/ios/Pods/*)
+                case "$arg" in
+                  *.c|*.m|*.mm|*.cc|*.cpp|*.cxx) exec ccache "$compiler" "$@" ;;
+                esac
+                ;;
+            esac
+          done
+          exec "$compiler" "$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/ccache-bin/clang"
+          ln -s clang "$RUNNER_TEMP/ccache-bin/clang++"
+          export CCACHE_DIR="$HOME/Library/Caches/ccache"
+          {
+            echo "CCACHE_DIR=$CCACHE_DIR"
+            echo "CCACHE_MAXSIZE=4G"
+            echo "CCACHE_DEPEND=true"
+            echo "CCACHE_NOHASHDIR=true"
+            echo "CCACHE_BASEDIR=$PRIVATE_ROOT"
+            echo "CCACHE_SLOPPINESS=clang_index_store,file_stat_matches,include_file_ctime,include_file_mtime,ivfsoverlay,pch_defines,modules,system_headers,time_macros"
+          } >> "$GITHUB_ENV"
+          ccache -z || true
 
       - name: Materialize read-only App Store Connect audit key
         env:
@@ -198,9 +208,11 @@ jobs:
           chmod 700 "$ASC_KEY_DIR"
           printf '%s' "$ASC_PRIVATE_KEY" > "$ASC_KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
           chmod 600 "$ASC_KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
-          echo "ASC_KEY_DIR=$ASC_KEY_DIR" >> "$GITHUB_ENV"
-          echo "ASC_KEY_ID=$ASC_KEY_ID" >> "$GITHUB_ENV"
-          echo "ASC_ISSUER_ID=$ASC_ISSUER_ID" >> "$GITHUB_ENV"
+          {
+            echo "ASC_KEY_DIR=$ASC_KEY_DIR"
+            echo "ASC_KEY_ID=$ASC_KEY_ID"
+            echo "ASC_ISSUER_ID=$ASC_ISSUER_ID"
+          } >> "$GITHUB_ENV"
 
       - name: Check Apple signing and build inventories before archive
         shell: bash
@@ -301,6 +313,7 @@ jobs:
             -configuration Release \
             -archivePath "$RUNNER_TEMP/ChatMobileClient.xcarchive" \
             -destination 'generic/platform=iOS' \
+            -showBuildTimingSummary \
             COMPILER_INDEX_STORE_ENABLE=NO \
             CC="$RUNNER_TEMP/ccache-bin/clang" \
             CXX="$RUNNER_TEMP/ccache-bin/clang++" \
@@ -384,6 +397,7 @@ jobs:
             ${{ runner.temp }}/export/*.ipa
             ${{ runner.temp }}/ios-release-validation.txt
           if-no-files-found: error
+          compression-level: 0
           retention-days: 7
 
       - name: Upload validated IPA directly to TestFlight (optional)
