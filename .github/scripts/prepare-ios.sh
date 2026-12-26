@@ -52,10 +52,10 @@ check_and_prepare_pods() {
 }
 
 test_mobile() {
-  # Leave one of the three macOS cores for typecheck and pod install.
+  # Use one Jest process while TypeScript and CocoaPods run on the same Mac.
   # Some suites leave timers running after reporting results. Jest still
   # runs every suite and exits with the test result, including failures.
-  timed 'Jest' npm test -- --ci --maxWorkers=2 --forceExit
+  timed 'Jest' npm test -- --ci --runInBand --forceExit
 }
 
 parallel javascript_dependencies native_dependencies
