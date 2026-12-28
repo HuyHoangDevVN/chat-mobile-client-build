@@ -70,6 +70,19 @@ if (buildInventoryInputs.some(Boolean)) {
   if (!Array.isArray(result.data)) {
     throw new Error('Apple App Store Connect build inventory response was invalid');
   }
+  if (process.argv[2] === '--build-status') {
+    const state = result.data[0]?.attributes?.processingState;
+    if (state === 'VALID') {
+      console.log('Apple processing state VALID');
+      process.exit(0);
+    }
+    if (state === 'INVALID' || state === 'FAILED') {
+      console.error('Apple rejected this build during processing');
+      process.exit(1);
+    }
+    console.log('Waiting for Apple to process the uploaded build');
+    process.exit(2);
+  }
   if (result.data.length > 0) {
     throw new Error(
       `iOS build collision: ${process.env.IOS_MARKETING_VERSION} (${process.env.IOS_BUILD_NUMBER}) already exists in App Store Connect`,
