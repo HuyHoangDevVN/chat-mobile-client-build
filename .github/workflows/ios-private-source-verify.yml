@@ -19,29 +19,36 @@ concurrency:
   group: ios-1.6.22-build106
   cancel-in-progress: false
 
+env:
+  MOBILE_REF: release-build/ios-1.6.22-106
+  SHARED_TYPES_REF: main
+  EXPECTED_MOBILE_SHA: 45dd4c2522df7172e1179e39de19ba60229faa09
+  EXPECTED_SHARED_TYPES_SHA: 4638e6216e4e4a93fba45272f24b4f45cc633ab1
+
 jobs:
   archive:
-    if: ${{ inputs.confirm_release == 'BUILD_IOS_1_6_22_106' }}
+    if: &confirmed ${{ inputs.confirm_release == 'BUILD_IOS_1_6_22_106' }}
+    permissions:
+      contents: read
+      actions: read
     runs-on: macos-26
     timeout-minutes: 90
     environment: private-source-read
     env:
-      MOBILE_REF: release-build/ios-1.6.22-106
-      SHARED_TYPES_REF: main
-      EXPECTED_MOBILE_SHA: 45dd4c2522df7172e1179e39de19ba60229faa09
-      EXPECTED_SHARED_TYPES_SHA: 4638e6216e4e4a93fba45272f24b4f45cc633ab1
       IOS_APP_ID: "6784205119"
       IOS_MARKETING_VERSION: "1.6.22"
       IOS_BUILD_NUMBER: "106"
       DEVELOPMENT_TEAM: 5522X6YM63
 
     steps:
-      - name: Checkout broker workflow helpers
+      - &broker
+        name: Checkout broker workflow helpers
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
-      - name: Create read-only installation token
+      - &token
+        name: Create read-only installation token
         id: app-token
         uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
         with:
@@ -54,7 +61,8 @@ jobs:
             chat-shared-types
           skip-token-revoke: true
 
-      - name: Checkout fixed private source and revoke token
+      - &source
+        name: Checkout fixed private source and revoke token
         env:
           INSTALLATION_TOKEN: ${{ steps.app-token.outputs.token }}
         shell: bash
@@ -94,7 +102,8 @@ jobs:
           echo "PRIVATE_ROOT=$private_root" >> "$GITHUB_ENV"
           echo "MOBILE_SHA=$MOBILE_SHA" >> "$GITHUB_ENV"
 
-      - name: Set up Node
+      - &node
+        name: Set up Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
@@ -138,7 +147,8 @@ jobs:
           restore-keys: |
             ios-deps-v2-${{ runner.arch }}-${{ steps.toolchain.outputs.toolchain }}-
 
-      - name: Check production configuration
+      - &production
+        name: Check production configuration
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -157,9 +167,10 @@ jobs:
           test "$(grep -c '^APP_ENV=' "$mobile/.env")" -eq 1
           test "$(grep -c '^QR_LOGIN_MOBILE_ENABLED=' "$mobile/.env")" -eq 1
           test "$(grep -c '^CALL_FEATURE_ENABLED=' "$mobile/.env")" -eq 1
-      - name: Prepare dependencies and run all source checks
+
+      - name: Prepare dependencies and CocoaPods
         shell: bash
-        run: bash .github/scripts/prepare-ios.sh
+        run: bash .github/scripts/prepare-ios.sh archive
 
       - name: Configure compiler cache for third-party sources
         shell: bash
@@ -391,6 +402,15 @@ jobs:
             echo 'SIGNATURE_VALIDATION=PASS'
           } > "$RUNNER_TEMP/ios-release-validation.txt"
 
+      # Keep the signed IPA local until the other runner passes. A job-level
+      # needs dependency would serialize the archive behind the tests.
+      - name: Require successful Linux checks before publishing the IPA
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: bash .github/scripts/require-ios-checks.sh
+
       - name: Upload signed IPA artifact
         uses: actions/upload-artifact@v6
         with:
@@ -457,3 +477,22 @@ jobs:
           rm -f -- "$RUNNER_TEMP/ExportOptions.plist" "$RUNNER_TEMP/ios-release-validation.txt" \
             "$RUNNER_TEMP/apple-signing-before.json" "$RUNNER_TEMP/apple-signing-after.json"
 
+  source-checks:
+    if: *confirmed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: private-source-read
+    steps:
+      - *broker
+      - *token
+      - *source
+      - *node
+      - *production
+      - name: Run TypeScript and the full Jest suite
+        shell: bash
+        run: bash .github/scripts/prepare-ios.sh checks
+
+      - name: Remove private source
+        if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/private-source"

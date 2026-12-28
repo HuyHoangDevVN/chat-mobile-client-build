@@ -5,7 +5,6 @@ set -Eeuo pipefail
 
 mobile="${PRIVATE_ROOT:?}/chat-mobile-client"
 shared="$PRIVATE_ROOT/chat-shared-types"
-export BUNDLE_GEMFILE="$mobile/Gemfile"
 cd "$mobile"
 
 timed() {
@@ -46,17 +45,20 @@ native_dependencies() {
   timed 'Ruby gems' bundle install --jobs 4 --retry 3
 }
 
-check_and_prepare_pods() {
-  timed 'TypeScript' npm run typecheck
-  timed 'CocoaPods' bundle exec pod install --project-directory=ios
-}
-
-test_mobile() {
-  # Use one Jest process while TypeScript and CocoaPods run on the same Mac.
-  # Some suites leave timers running after reporting results. Jest still
-  # runs every suite and exits with the test result, including failures.
-  timed 'Jest' npm test -- --ci --runInBand --forceExit
-}
-
-parallel javascript_dependencies native_dependencies
-parallel test_mobile check_and_prepare_pods
+case "${1:-}" in
+  checks)
+    javascript_dependencies
+    timed 'TypeScript' npm run typecheck
+    # Keep the full suite in one process. Some suites leave timers open.
+    timed 'Jest' npm test -- --ci --runInBand --forceExit
+    ;;
+  archive)
+    export BUNDLE_GEMFILE="$mobile/Gemfile"
+    parallel javascript_dependencies native_dependencies
+    timed 'CocoaPods' bundle exec pod install --project-directory=ios
+    ;;
+  *)
+    echo "Usage: prepare-ios.sh checks|archive" >&2
+    exit 2
+    ;;
+esac
