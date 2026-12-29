@@ -320,7 +320,15 @@ jobs:
         run: |
           set -Eeuo pipefail
           cd "$PRIVATE_ROOT/chat-mobile-client"
+          # This runner alone owns the private JS and assets. Do not cache them
+          # or send them to the public repository as intermediate artifacts.
+          metro="$GITHUB_WORKSPACE/.github/scripts/metro-release.cjs"
+          ENVFILE="$PWD/.env.release" CONFIGURATION=Release PLATFORM_NAME=iphoneos \
+            nice -n 5 node "$metro" prepare > "$PRIVATE_ROOT/metro.log" 2>&1 &
+          metro_pid=$!
+          trap 'wait "$metro_pid" || true' EXIT
           xcodebuild archive \
+            CLI_PATH="$metro" \
             -workspace ios/ChatMobileClient.xcworkspace \
             -scheme ChatMobileClient \
             -configuration Release \
@@ -335,9 +343,13 @@ jobs:
             DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" \
             APP_STORE_PROFILE_NAME="$APP_STORE_PROFILE_NAME" \
             SHARE_EXTENSION_PROFILE_NAME="$SHARE_STORE_PROFILE_NAME"
+          wait "$metro_pid"
+          trap - EXIT
+          grep '^Parallel Metro completed in ' "$PRIVATE_ROOT/metro.log"
           ccache -sv || true
           APP_PATH="$RUNNER_TEMP/ChatMobileClient.xcarchive/Products/Applications/ChatMobileClient.app"
           test -d "$APP_PATH/PlugIns/ShareExtension.appex"
+          test -s "$APP_PATH/main.jsbundle"
           codesign --verify --deep --strict "$APP_PATH"
           export APP_STORE_PROFILE_NAME SHARE_STORE_PROFILE_NAME DEVELOPMENT_TEAM
           python3 - <<'PY'
@@ -387,6 +399,7 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$SHAREEXT_PLIST")" = 'com.hacom.chat.share'
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$SHAREEXT_PLIST")" = "$IOS_MARKETING_VERSION"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$SHAREEXT_PLIST")" = "$IOS_BUILD_NUMBER"
+          cmp "$RUNNER_TEMP/ChatMobileClient.xcarchive/Products/Applications/ChatMobileClient.app/main.jsbundle" "$MAIN_APP/main.jsbundle"
           codesign --verify --deep --strict "$MAIN_APP"
           codesign -d --verbose=4 "$MAIN_APP" 2>&1 | grep -q '^Authority=Apple Distribution:'
           security cms -D -i "$MAIN_APP/embedded.mobileprovision" > "$RUNNER_TEMP/ipa-check/app-profile.plist"
